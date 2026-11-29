@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>animation-styles player</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f4f0;display:flex;gap:24px;padding:24px}
+canvas{width:400px;height:500px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.15);background:#fff}
+.panel{display:flex;flex-direction:column;gap:12px;min-width:260px}
+select,button{font-size:16px;padding:10px;border-radius:10px;border:1px solid #ccc}
+button{background:#0E4747;color:#fff;border:none;cursor:pointer}
+#status{font-size:14px;color:#555}
+</style></head><body>
+<canvas id="cv" width="1080" height="1350"></canvas>
+<div class="panel">
+  <label>스타일 <select id="st"></select></label>
+  <button id="rec">5초 녹화해서 저장 (WebM)</button>
+  <button id="all">전체 스타일 연속 녹화</button>
+  <div id="status">미리보기 재생 중</div>
+</div>
+<script src="engine.js"></script>
+<script>
+const cv = document.getElementById('cv'), sel = document.getElementById('st'), status = document.getElementById('status');
+for (const s of ANIM.STYLES) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.ko + ' (' + s.id + ')'; sel.appendChild(o); }
+const q = new URLSearchParams(location.search); if (q.get('style')) sel.value = q.get('style');
+let t0 = performance.now();
+function loop(now) { ANIM.render(cv, sel.value, ((now - t0) / 1000) % ANIM.DUR); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+sel.onchange = () => { t0 = performance.now(); };
+function record(styleId) {
+  return new Promise(res => {
+    sel.value = styleId; t0 = performance.now();
+    const rec = new MediaRecorder(cv.captureStream(30), { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 8e6 });
+    const chunks = []; rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })); a.download = styleId + '.webm'; a.click(); res(); };
+    rec.start(); status.textContent = styleId + ' 녹화 중...'; setTimeout(() => rec.stop(), ANIM.DUR * 1000 + 100);
+  });
+}
+document.getElementById('rec').onclick = async () => { await record(sel.value); status.textContent = '저장 완료. MP4가 필요하면: ffmpeg -i 파일.webm -c:v libx264 -pix_fmt yuv420p 파일.mp4'; };
+document.getElementById('all').onclick = async () => { for (const s of ANIM.STYLES) await record(s.id); status.textContent = '전체 저장 완료'; };
+</script></body></html>
